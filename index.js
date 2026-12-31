@@ -4086,6 +4086,9 @@ const api = {
       const body = await request.json();
 
       if (body.username === config.ADMIN_USERNAME && body.password === config.ADMIN_PASSWORD) {
+        if (config.ADMIN_PASSWORD === 'password') {
+          console.warn('[安全] 管理员仍在使用默认密码 password，请尽快在 /admin/config 修改，或在 Cloudflare 设置机密 ADMIN_PASSWORD');
+        }
         const token = await generateJWT(body.username, config.JWT_SECRET);
 
         return new Response(
@@ -4511,8 +4514,10 @@ async function getConfig(env) {
     }
 
     const finalConfig = {
-      ADMIN_USERNAME: config.ADMIN_USERNAME || 'admin',
-      ADMIN_PASSWORD: config.ADMIN_PASSWORD || 'password',
+      // 安全：Cloudflare 环境变量/机密（ADMIN_USERNAME / ADMIN_PASSWORD）优先级最高，
+      // 便于不改 KV 也能用强密码覆盖默认值；两者都未设置时才沿用 KV 中的值或内置默认。
+      ADMIN_USERNAME: env.ADMIN_USERNAME || config.ADMIN_USERNAME || 'admin',
+      ADMIN_PASSWORD: env.ADMIN_PASSWORD || config.ADMIN_PASSWORD || 'password',
       JWT_SECRET: jwtSecret,
       TG_BOT_TOKEN: config.TG_BOT_TOKEN || '',
       TG_CHAT_ID: config.TG_CHAT_ID || '',
@@ -4546,8 +4551,9 @@ async function getConfig(env) {
     const defaultJwtSecret = generateRandomSecret();
 
     return {
-      ADMIN_USERNAME: 'admin',
-      ADMIN_PASSWORD: 'password',
+      // 安全：KV 读取失败时不回退到公开默认密码，改为随机不可用密码（fail-closed）。
+      ADMIN_USERNAME: (env && env.ADMIN_USERNAME) || 'admin',
+      ADMIN_PASSWORD: (env && env.ADMIN_PASSWORD) || generateRandomSecret(),
       JWT_SECRET: defaultJwtSecret,
       TG_BOT_TOKEN: '',
       TG_CHAT_ID: '',
